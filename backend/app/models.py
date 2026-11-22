@@ -81,6 +81,3 @@ class Assignment(Base):
     student = relationship("Student", back_populates="assignments")
 
 
-Base.metadata.create_all(bind=engine)
-
-print("All 6 database tables created successfully!")
