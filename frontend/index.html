@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NeuroSymbolic AI Dashboard</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0b1120;color:#e2e8f0;font-family:Arial,sans-serif}
+button,input,select{font:inherit}
+button{cursor:pointer}
+.layout{display:flex;min-height:100vh}
+.sidebar{width:245px;background:#111c31;padding:25px 18px;flex-shrink:0}
+.brand{font-size:23px;font-weight:bold;color:#60a5fa;margin-bottom:35px}
+.nav{display:block;width:100%;padding:14px;margin:7px 0;text-align:left;border:0;border-radius:10px;background:transparent;color:#cbd5e1}
+.nav:hover,.nav.active{background:#263d61;color:white}
+.main{flex:1;padding:30px;min-width:0}
+.top{display:flex;justify-content:space-between;align-items:center;gap:15px;flex-wrap:wrap;margin-bottom:25px}
+h1{font-size:32px;margin:0 0 8px}
+h2,h3{margin-top:0}
+.sub{color:#94a3b8;font-size:14px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:18px;margin-bottom:20px}
+.card,.panel{background:#152238;border:1px solid #293c58;border-radius:16px;padding:23px;margin-bottom:18px}
+.metric{font-size:32px;font-weight:bold;color:#60a5fa;margin-top:14px}
+.primary{background:#2563eb;color:white;border:0;border-radius:9px;padding:12px 17px}
+.secondary{background:#334155;color:white;border:0;border-radius:9px;padding:11px 15px}
+input,select{background:#1e2d45;color:white;border:1px solid #40516c;padding:12px;border-radius:8px;max-width:100%;margin:5px 5px 12px 0}
+input{width:100%;max-width:420px}
+select{min-width:180px}
+label{display:block;color:#cbd5e1;margin-top:10px;font-size:14px}
+form{max-width:650px}
+form button{margin-top:12px}
+table{width:100%;border-collapse:collapse;margin-top:15px;overflow-wrap:anywhere}
+th,td{text-align:left;padding:13px 9px;border-bottom:1px solid #34445c}
+th{color:#93c5fd}
+.tag{display:inline-block;background:#263f60;color:#bfdbfe;padding:6px 10px;border-radius:20px;font-size:12px;margin:4px}
+.good{background:#14532d;color:#bbf7d0}
+.bad{background:#7f1d1d;color:#fecaca}
+.rule,.recommend{background:#1d2d45;padding:14px;border-radius:10px;margin:12px 0}
+.error{background:#4c1d2b;color:#fecaca;padding:14px;border-radius:10px;margin-bottom:15px}
+.success{background:#14532d;color:#bbf7d0;padding:12px;border-radius:9px;margin:10px 0}
+.login-wrap{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px}
+.login-box{width:100%;max-width:430px;background:#152238;border:1px solid #34445c;padding:30px;border-radius:18px}
+.login-box input{max-width:none}
+.login-box button{width:100%;margin-top:12px}
+.bar-row{margin:15px 0}
+.bar-label{display:flex;justify-content:space-between;font-size:14px;margin-bottom:7px}
+.bar-bg{height:12px;background:#293b55;border-radius:20px;overflow:hidden}
+.bar-fill{height:100%;background:#3b82f6;border-radius:20px}
+.hidden{display:none!important}
+.footer{text-align:center;color:#64748b;margin-top:35px;font-size:13px}
+@media(max-width:750px){
+ .layout{display:block}
+ .sidebar{width:100%;padding:15px}
+ .brand{margin-bottom:12px}
+ .nav{display:inline-block;width:auto;margin:3px;padding:10px}
+ .main{padding:17px}
+ h1{font-size:25px}
+}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+const API="";
+let user=null,token="",tab="Overview";
+let summary={},students=[],rules=[],graph=null;
+let analysis=null,studyPlan=null,assignments=[];
+let selectedStudent="1",errorMessage="";
+
+const app=document.getElementById("app");
+
+async function api(path,options={}){
+ const headers={...(options.headers||{})};
+ if(token)headers.Authorization="Bearer "+token;
+ if(options.body)headers["Content-Type"]="application/json";
+ const response=await fetch(API+path,{...options,headers});
+ const data=await response.json().catch(()=>({detail:"Invalid server response"}));
+ if(!response.ok)throw new Error(data.detail||"Request failed: "+response.status);
+ return data;
+}
+
+function showLogin(){
+ app.innerHTML=`
+ <div class="login-wrap">
+  <form class="login-box" id="loginForm">
+   <h1 style="color:#60a5fa">✦ NeuroSymbolic AI</h1>
+   <p class="sub">Student Performance Intelligence System</p>
+   <h2>Welcome Back</h2>
+   <label>Email Address</label>
+   <input name="email" type="email" required placeholder="Enter email">
+   <label>Password</label>
+   <input name="password" type="password" required placeholder="Enter password">
+   <div id="loginError" class="error hidden"></div>
+   <button class="primary" type="submit">Sign In</button>
+   <p class="sub">Demo password: demo123</p>
+  </form>
+ </div>`;
+ document.getElementById("loginForm").onsubmit=login;
+}
+
+async function login(e){
+ e.preventDefault();
+ const form=new FormData(e.target);
+ const box=document.getElementById("loginError");
+ try{
+  const result=await api("/api/auth/session-login",{
+   method:"POST",
+   body:JSON.stringify({
+    email:form.get("email"),
+    password:form.get("password")
+   })
+  });
+  token=result.access_token;
+  user=result.user;
+  tab="Overview";
+  await loadData();
+  render();
+ }catch(err){
+  box.textContent=err.message;
+  box.classList.remove("hidden");
+ }
+}
+
+async function logout(){
+ try{
+  await api("/api/auth/logout",{method:"POST"});
+ }catch(e){}
+ user=null;
+ token="";
+ analysis=null;
+ studyPlan=null;
+ tab="Overview";
+ showLogin();
+}
+
+async function loadData(){
+ const results=await Promise.all([
+  api("/api/dashboard/summary"),
+  api("/api/students"),
+  api("/api/ai/rules"),
+  api("/api/ai/knowledge-graph")
+ ]);
+ summary=results[0];
+ students=results[1];
+ rules=results[2];
+ graph=results[3];
+
+ if(user?.role==="student"){
+  const own=students.find(s=>s.email===user.email);
+  if(own){
+   selectedStudent=String(own.id);
+   user.student_id=own.id;
+  }
+ }
+}
+
+async function loadAnalysis(id){
+ analysis=await api("/api/ai/analyze/"+id,{method:"POST"});
+ render();
+}
+
+function navItems(){
+ if(user.role==="student")
+  return ["Overview","AI Analysis","Study Planner"];
+ if(user.role==="teacher")
+  return ["Overview","Students","AI Analysis","Rule Explanation","Knowledge Graph","Teacher Panel"];
+ return ["Overview","Students","AI Analysis","Rule Explanation","Knowledge Graph","Teacher Panel","Admin Panel"];
+}
+
+function escapeHTML(value){
+ return String(value??"").replace(/[&<>"']/g,c=>({
+  "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
+ }[c]));
+}
+
+function studentOptions(){
+ return students.map(s=>`<option value="${s.id}" ${String(s.id)===String(selectedStudent)?"selected":""}>${escapeHTML(s.name)} — ${escapeHTML(s.roll_number)}</option>`).join("");
+}
+
+function subjectOptions(){
+ return [1,2,3,4,5].map(id=>`<option value="${id}">${id}</option>`).join("");
+}
+
+function overview(){
+ return `
+ <div class="grid">
+  <div class="card"><span class="sub">Total Students</span><div class="metric">${summary.total_students??0}</div></div>
+  <div class="card"><span class="sub">Total Subjects</span><div class="metric">${summary.total_subjects??0}</div></div>
+  <div class="card"><span class="sub">Assessments</span><div class="metric">${summary.total_assessments??0}</div></div>
+  <div class="card"><span class="sub">Average Performance</span><div class="metric">${summary.average_performance??0}%</div></div>
+ </div>
+ <div class="panel">
+  <h3>System Overview</h3>
+  <p class="sub">An explainable academic intelligence system combining student records, Symbolic AI, production rules and a subject-topic knowledge graph.</p>
+  <span class="tag">FastAPI</span><span class="tag">Symbolic AI</span>
+  <span class="tag">Forward Chaining</span><span class="tag">Backward Chaining</span>
+  <span class="tag">Knowledge Graph</span>
+ </div>
+ <div class="panel">
+  <h3>Quick Student Analysis</h3>
+  <select id="quickStudent">${studentOptions()}</select>
+  <button class="primary" id="quickAnalyze">Analyze Student</button>
+ </div>`;
+}
+
+function studentsPage(){
+ return `<div class="panel"><h3>Student Directory</h3>
+ <table><thead><tr><th>Name</th><th>Roll Number</th><th>Semester</th><th>Department</th></tr></thead>
+ <tbody>${students.map(s=>`<tr><td>${escapeHTML(s.name)}</td><td>${escapeHTML(s.roll_number)}</td><td>${escapeHTML(s.semester)}</td><td>${escapeHTML(s.department)}</td></tr>`).join("")}</tbody></table>
+ </div>`;
+}
+
+function analysisPage(){
+ return `<div class="panel"><h3>Symbolic AI Analysis</h3>
+ <select id="analysisStudent">${studentOptions()}</select>
+ <button class="primary" id="runAnalysis">Run Analysis</button></div>
+ ${analysis?`
+ <div class="panel"><h3>Analysis for ${escapeHTML(analysis.student_name)}</h3>
+ <p class="sub">Subject-wise facts, rule evaluation and recommendations.</p></div>
+ ${analysis.analysis.map(x=>`
+ <div class="panel"><h3>${escapeHTML(x.subject)}</h3>
+ <span class="tag">Marks: ${x.marks_percentage}%</span>
+ <span class="tag">Attendance: ${x.attendance_percentage}%</span>
+ <span class="tag ${x.academic_risk?"bad":"good"}">Risk: ${x.academic_risk?"Yes":"No"}</span>
+ <h4>Performance comparison</h4>
+ <div class="bar-row"><div class="bar-label"><span>Marks</span><b>${x.marks_percentage}%</b></div><div class="bar-bg"><div class="bar-fill" style="width:${Math.max(0,Math.min(100,x.marks_percentage))}%"></div></div></div>
+ <div class="bar-row"><div class="bar-label"><span>Attendance</span><b>${x.attendance_percentage}%</b></div><div class="bar-bg"><div class="bar-fill" style="width:${Math.max(0,Math.min(100,x.attendance_percentage))}%;background:#10b981"></div></div></div>
+ <h4>Derived Facts</h4>${(x.facts||[]).map(f=>`<span class="tag">${escapeHTML(f)}</span>`).join("")}
+ <h4>Recommendations</h4>${(x.recommendations||[]).map(r=>`<div class="recommend">${escapeHTML(r)}</div>`).join("")}
+ <h4>Reasoning Trace</h4>${(x.reasoning_trace||[]).filter(t=>t.fired).map(t=>`<div class="rule"><b>${escapeHTML(t.rule_id)} – ${escapeHTML(t.rule_name)}</b><p>${escapeHTML(t.explanation)}</p></div>`).join("")}
+ </div>`).join("")}`:"<div class='panel sub'>Select a student and run the analysis.</div>"}`;
+}
+
+function studyPlanner(){
+ return `<div class="panel">
+ <h3>Personalized Study Planner</h3>
+ <p class="sub">Generate a seven-day study plan from academic performance and attendance.</p>
+ <button class="primary" id="generatePlan">Generate / Refresh Study Plan</button>
+ </div>
+ ${studyPlan?`
+ <div class="panel"><h3>${escapeHTML(studyPlan.student)} – Weekly Plan</h3>
+ <span class="tag">${escapeHTML(studyPlan.plan_duration)}</span>
+ <span class="tag">${escapeHTML(studyPlan.daily_attendance_goal)}</span></div>
+ <div class="panel"><h3>Subject Priority</h3>
+ <table><thead><tr><th>Subject</th><th>Marks</th><th>Attendance</th><th>Priority</th><th>Hours</th></tr></thead>
+ <tbody>${studyPlan.priority_analysis.map(s=>`<tr><td>${escapeHTML(s.subject)}</td><td>${s.marks}%</td><td>${s.attendance}%</td><td><span class="tag ${s.priority==="High"?"bad":s.priority==="Low"?"good":""}">${s.priority}</span></td><td>${s.daily_hours}</td></tr>`).join("")}</tbody></table></div>
+ ${studyPlan.weekly_schedule.map(d=>`<div class="panel"><h3>${escapeHTML(d.day)} – ${d.date}</h3>
+ ${d.tasks.map(t=>`<div class="recommend"><b>${escapeHTML(t.subject)}</b> <span class="tag">${t.priority}</span><p>${escapeHTML(t.activity)}</p><span class="sub">${t.hours} hours</span></div>`).join("")}</div>`).join("")}`:""}`;
+}
+
+function rulesPage(){
+ return `<div class="panel"><h3>Symbolic AI Production Rules</h3>
+ <p class="sub">Explicit logical conditions used to derive conclusions from student facts.</p>
+ ${rules.map(r=>`<div class="rule"><b>${escapeHTML(r.id)} – ${escapeHTML(r.name)}</b><p>IF ${escapeHTML((r.conditions||[]).join(" AND "))}</p><p>THEN ${escapeHTML(r.conclusion)}</p><span class="sub">${escapeHTML(r.message)}</span></div>`).join("")}
+ </div>`;
+}
+
+function graphPage(){
+ if(!graph)return `<div class="panel">Knowledge graph unavailable.</div>`;
+ return `<div class="panel"><h3>Subject and Topic Knowledge Graph</h3>
+ <p>Total nodes: ${graph.nodes.length} | Total relationships: ${graph.edges.length}</p>
+ <h4>Nodes</h4>${graph.nodes.map(n=>`<span class="tag">${escapeHTML(n.id)} · ${escapeHTML(n.node_type)}</span>`).join("")}
+ <h4>Relationships</h4>${graph.edges.map(e=>`<div class="rule">${escapeHTML(e.source)} → ${escapeHTML(e.target)}</div>`).join("")}
+ </div>`;
+}
+
+function teacherPage(){
+ return `
+ <div class="panel"><h3>Add Student Assessment</h3>
+ <form id="assessmentForm">
+ <label>Student</label><select name="student_id" required>${studentOptions()}</select>
+ <label>Subject ID</label><select name="subject_id">${subjectOptions()}</select>
+ <label>Exam Name</label><input name="exam_name" required placeholder="Mid Semester">
+ <label>Marks Obtained</label><input name="marks_obtained" type="number" min="0" required>
+ <label>Total Marks</label><input name="total_marks" type="number" min="1" required>
+ <button class="primary">Save Assessment</button></form></div>
+
+ <div class="panel"><h3>Update Attendance</h3>
+ <form id="attendanceForm">
+ <label>Student</label><select name="student_id">${studentOptions()}</select>
+ <label>Subject ID</label><select name="subject_id">${subjectOptions()}</select>
+ <label>Total Classes</label><input name="total_classes" type="number" min="1" required>
+ <label>Attended Classes</label><input name="attended_classes" type="number" min="0" required>
+ <button class="primary">Save Attendance</button></form></div>
+
+ <div class="panel"><h3>Add Assignment Result</h3>
+ <form id="assignmentForm">
+ <label>Student</label><select name="student_id">${studentOptions()}</select>
+ <label>Subject ID</label><select name="subject_id">${subjectOptions()}</select>
+ <label>Assignment Title</label><input name="title" required>
+ <label>Marks Obtained</label><input name="marks_obtained" type="number" min="0" required>
+ <label>Total Marks</label><input name="total_marks" type="number" min="1" required>
+ <label>Status</label><select name="status"><option>Submitted</option><option>Pending</option><option>Late</option></select>
+ <button class="primary">Save Assignment</button></form></div>`;
+}
+
+function adminPage(){
+ return `<div class="grid">
+ <div class="card"><span class="sub">Students</span><div class="metric">${summary.total_students??0}</div></div>
+ <div class="card"><span class="sub">Subjects</span><div class="metric">${summary.total_subjects??0}</div></div>
+ <div class="card"><span class="sub">Assessments</span><div class="metric">${summary.total_assessments??0}</div></div>
+ <div class="card"><span class="sub">Average</span><div class="metric">${summary.average_performance??0}%</div></div>
+ </div>
+ <div class="panel"><h3>All Student Records</h3>
+ <table><thead><tr><th>Name</th><th>Roll</th><th>Semester</th><th>Department</th></tr></thead>
+ <tbody>${students.map(s=>`<tr><td>${escapeHTML(s.name)}</td><td>${escapeHTML(s.roll_number)}</td><td>${escapeHTML(s.semester)}</td><td>${escapeHTML(s.department)}</td></tr>`).join("")}</tbody></table></div>
+ <div class="panel"><h3>Assignment Records</h3>
+ <button class="primary" id="loadAssignments">Load Assignments</button>
+ <div id="assignmentResults"></div></div>`;
+}
+
+function render(){
+ if(!user){showLogin();return;}
+ const nav=navItems();
+ let content="";
+ if(tab==="Overview")content=overview();
+ if(tab==="Students")content=studentsPage();
+ if(tab==="AI Analysis")content=analysisPage();
+ if(tab==="Study Planner")content=studyPlanner();
+ if(tab==="Rule Explanation")content=rulesPage();
+ if(tab==="Knowledge Graph")content=graphPage();
+ if(tab==="Teacher Panel" && ["teacher","admin"].includes(user.role))content=teacherPage();
+ if(tab==="Admin Panel" && user.role==="admin")content=adminPage();
+
+ app.innerHTML=`
+ <div class="layout">
+  <aside class="sidebar">
+   <div class="brand">✦ NeuroSymbolic AI</div>
+   ${nav.map(n=>`<button class="nav ${tab===n?"active":""}" data-tab="${n}">${n}</button>`).join("")}
+   <p class="sub" style="margin-top:35px">STUDENT PERFORMANCE SYSTEM</p>
+  </aside>
+  <main class="main">
+   <div class="top">
+    <div><h1>${tab}</h1><div class="sub">Explainable student performance intelligence</div></div>
+    <div><span class="tag">${escapeHTML(user.name)} · ${escapeHTML(user.role)}</span>
+    <button class="secondary" id="refresh">Refresh</button>
+    <button class="primary" id="logout">Logout</button></div>
+   </div>
+   ${errorMessage?`<div class="error">${escapeHTML(errorMessage)}</div>`:""}
+   ${content}
+   <div class="footer">Neuro-Symbolic Student Performance System · Academic Demo</div>
+  </main>
+ </div>`;
+
+ document.querySelectorAll("[data-tab]").forEach(b=>b.onclick=()=>{
+  tab=b.dataset.tab;
+  render();
+ });
+
+ document.getElementById("logout").onclick=logout;
+ document.getElementById("refresh").onclick=async()=>{
+  try{await loadData();render();}catch(e){errorMessage=e.message;render();}
+ };
+
+ const quick=document.getElementById("quickAnalyze");
+ if(quick)quick.onclick=async()=>{
+  selectedStudent=document.getElementById("quickStudent").value;
+  tab="AI Analysis";
+  await runAnalysis();
+ };
+
+ const select=document.getElementById("analysisStudent");
+ if(select)select.onchange=e=>selectedStudent=e.target.value;
+
+ const run=document.getElementById("runAnalysis");
+ if(run)run.onclick=runAnalysis;
+
+ const plan=document.getElementById("generatePlan");
+ if(plan)plan.onclick=generatePlan;
+
+ const af=document.getElementById("assessmentForm");
+ if(af)af.onsubmit=e=>saveForm(e,"/api/secure/assessments",[
+  "student_id","subject_id","exam_name","marks_obtained","total_marks"
+ ]);
+
+ const tf=document.getElementById("attendanceForm");
+ if(tf)tf.onsubmit=e=>saveForm(e,"/api/secure/attendance",[
+  "student_id","subject_id","total_classes","attended_classes"
+ ]);
+
+ const xf=document.getElementById("assignmentForm");
+ if(xf)xf.onsubmit=e=>saveForm(e,"/api/secure/assignments",[
+  "student_id","subject_id","title","marks_obtained","total_marks","status"
+ ]);
+
+ const la=document.getElementById("loadAssignments");
+ if(la)la.onclick=loadAssignments;
+}
+
+async function runAnalysis(){
+ try{
+  analysis=await api("/api/ai/analyze/"+selectedStudent,{method:"POST"});
+  errorMessage="";
+ }catch(e){errorMessage=e.message;}
+ render();
+}
+
+async function generatePlan(){
+ try{
+  const id=user.role==="student"?user.student_id:selectedStudent;
+  if(!id)throw new Error("Student record not found for this account");
+  studyPlan=await api("/api/secure/study-plan/"+id);
+  errorMessage="";
+ }catch(e){errorMessage=e.message;}
+ render();
+}
+
+async function saveForm(e,path,fields){
+ e.preventDefault();
+ const form=new FormData(e.target);
+ const payload={};
+ fields.forEach(k=>{
+  const value=form.get(k);
+  payload[k]=["student_id","subject_id","marks_obtained","total_marks","total_classes","attended_classes"].includes(k)?Number(value):value;
+ });
+ try{
+  await api(path,{method:"POST",body:JSON.stringify(payload)});
+  alert("Record saved successfully");
+  e.target.reset();
+  await loadData();
+  render();
+ }catch(err){alert(err.message);}
+}
+
+async function loadAssignments(){
+ const target=document.getElementById("assignmentResults");
+ try{
+  assignments=await api("/api/secure/assignments");
+  target.innerHTML=`<table><thead><tr><th>Title</th><th>Student</th><th>Marks</th><th>Status</th></tr></thead><tbody>
+  ${assignments.map(a=>`<tr><td>${escapeHTML(a.title)}</td><td>${a.student_id}</td><td>${a.marks_obtained}/${a.total_marks}</td><td>${escapeHTML(a.status)}</td></tr>`).join("")}
+  </tbody></table>`;
+ }catch(e){target.innerHTML=`<div class="error">${escapeHTML(e.message)}</div>`;}
+}
+
+async function start(){
+ showLogin();
+}
+start();
+</script>
+</body>
+</html>
