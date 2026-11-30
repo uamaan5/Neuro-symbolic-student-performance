@@ -470,11 +470,14 @@ function render(){
   "student_id","subject_id","title","marks_obtained","total_marks","status"
  ]);
 
- const la=document.getElementById("loadAssignments");
- if(la)la.onclick=loadAssignments;
-}
- const teacherApps=document.getElementById("loadTeacherApplications");
+
+const la=document.getElementById("loadAssignments");
+if(la)la.onclick=loadAssignments;
+
+const teacherApps=document.getElementById("loadTeacherApplications");
 if(teacherApps)teacherApps.onclick=loadTeacherApplications;
+}
+
 
 async function runAnalysis(){
  try{
