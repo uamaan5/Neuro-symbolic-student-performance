@@ -577,6 +577,78 @@ async function reviewTeacherApplication(id,action){
  }
 }
 
+async function registerAccount(e){
+ e.preventDefault();
+
+ const form=new FormData(e.target);
+ const role=form.get("role");
+ const message=document.getElementById("registerMessage");
+
+ let endpoint="";
+ let payload={};
+
+ if(role==="student"){
+  endpoint="/api/auth/register/student";
+
+  payload={
+   name:form.get("name"),
+   email:form.get("email"),
+   roll_number:form.get("roll_number"),
+   semester:Number(form.get("semester")),
+   department:form.get("student_department"),
+   password:form.get("password")
+  };
+
+ }else{
+  endpoint="/api/auth/register/teacher";
+
+  payload={
+   name:form.get("name"),
+   email:form.get("email"),
+   institution:form.get("institution"),
+   department:form.get("teacher_department"),
+   designation:form.get("designation"),
+   password:form.get("password")
+  };
+ }
+
+ try{
+  message.innerHTML="<p class='sub'>Creating your account...</p>";
+
+  const result=await api(endpoint,{
+   method:"POST",
+   body:JSON.stringify(payload)
+  });
+
+  if(role==="student"){
+   message.innerHTML=`
+    <div class="success">
+     ${escapeHTML(result.message)}
+    </div>`;
+
+   e.target.reset();
+
+   setTimeout(()=>{
+    showLogin();
+   },2000);
+
+  }else{
+   message.innerHTML=`
+    <div class="success">
+     ${escapeHTML(result.message)}
+    </div>`;
+
+   e.target.reset();
+  }
+
+ }catch(err){
+  message.innerHTML=`
+   <div class="error">
+    ${escapeHTML(err.message)}
+   </div>`;
+ }
+}
+
 async function start(){
  showLogin();
 }
