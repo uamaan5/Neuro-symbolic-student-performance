@@ -1011,7 +1011,6 @@ def initialize_demo_data():
 
 
 FRONTEND_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "frontend"))
-app.mount("/", StaticFiles(directory=FRONTEND_DIR, html=True), name="frontend")
 
 
 class StudentRegistrationInput(BaseModel):
@@ -1226,6 +1225,7 @@ def reject_teacher_application(
     except Exception:
         db.rollback()
         raise HTTPException(status_code=500, detail="Rejection failed")
+        app.mount("/", StaticFiles(directory=FRONTEND_DIR, html=True), name="frontend")
 
 
 
