@@ -1012,3 +1012,71 @@ def initialize_demo_data():
 
 FRONTEND_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "frontend"))
 app.mount("/", StaticFiles(directory=FRONTEND_DIR, html=True), name="frontend")
+
+
+class StudentRegistrationInput(BaseModel):
+    name: str = Field(min_length=2, max_length=100)
+    email: str = Field(min_length=5, max_length=120)
+    roll_number: str = Field(min_length=2, max_length=30)
+    semester: int = Field(ge=1, le=12)
+    department: str = Field(min_length=2, max_length=100)
+    password: str = Field(min_length=8, max_length=128)
+
+
+def hash_password(password):
+    salt = secrets.token_hex(16)
+    hashed = hashlib.pbkdf2_hmac(
+        "sha256",
+        password.encode(),
+        salt.encode(),
+        100000
+    ).hex()
+    return salt + "$" + hashed
+
+
+@app.post("/api/auth/register/student")
+def register_student(
+    data: StudentRegistrationInput,
+    db: Session = Depends(get_db)
+):
+    email = data.email.strip().lower()
+    roll_number = data.roll_number.strip()
+
+    if db.query(User).filter(User.email == email).first():
+        raise HTTPException(status_code=409, detail="Email already registered")
+
+    if db.query(Student).filter(Student.roll_number == roll_number).first():
+        raise HTTPException(status_code=409, detail="Roll number already registered")
+
+    if db.query(Student).filter(Student.email == email).first():
+        raise HTTPException(status_code=409, detail="Student email already registered")
+
+    try:
+        new_user = User(
+            name=data.name.strip(),
+            email=email,
+            password=hash_password(data.password),
+            role="student"
+        )
+
+        db.add(new_user)
+
+        new_student = Student(
+            name=data.name.strip(),
+            email=email,
+            roll_number=roll_number,
+            semester=data.semester,
+            department=data.department.strip()
+        )
+
+        db.add(new_student)
+        db.commit()
+
+        return {
+            "message": "Student registration successful. You can now sign in."
+        }
+
+    except Exception:
+        db.rollback()
+        raise HTTPException(status_code=500, detail="Registration failed")
+
