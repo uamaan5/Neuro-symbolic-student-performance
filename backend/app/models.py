@@ -81,3 +81,21 @@ class Assignment(Base):
     student = relationship("Student", back_populates="assignments")
 
 
+from sqlalchemy import DateTime
+from datetime import datetime
+
+class TeacherApplication(Base):
+    __tablename__ = "teacher_applications"
+
+    id = Column(Integer, primary_key=True, index=True)
+    name = Column(String(100), nullable=False)
+    email = Column(String(120), unique=True, nullable=False)
+    password = Column(String(255), nullable=False)
+    institution = Column(String(150), nullable=False)
+    department = Column(String(100), nullable=False)
+    designation = Column(String(100), nullable=False)
+    status = Column(String(20), default="pending", nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+
+
