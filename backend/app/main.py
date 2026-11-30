@@ -1128,3 +1128,104 @@ def register_teacher(
         raise HTTPException(status_code=500, detail="Application submission failed")
 
 
+@app.get("/api/admin/teacher-applications")
+def get_teacher_applications(
+    db: Session = Depends(get_db),
+    user: User = Depends(get_authenticated_user)
+):
+    if user.role != "admin":
+        raise HTTPException(status_code=403, detail="Admin access required")
+
+    applications = db.query(TeacherApplication).filter(
+        TeacherApplication.status == "pending"
+    ).order_by(TeacherApplication.created_at.desc()).all()
+
+    return [
+        {
+            "id": a.id,
+            "name": a.name,
+            "email": a.email,
+            "institution": a.institution,
+            "department": a.department,
+            "designation": a.designation,
+            "status": a.status,
+            "created_at": a.created_at.isoformat() if a.created_at else None
+        }
+        for a in applications
+    ]
+
+
+@app.post("/api/admin/teacher-applications/{application_id}/approve")
+def approve_teacher_application(
+    application_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_authenticated_user)
+):
+    if user.role != "admin":
+        raise HTTPException(status_code=403, detail="Admin access required")
+
+    application = db.query(TeacherApplication).filter(
+        TeacherApplication.id == application_id
+    ).first()
+
+    if not application:
+        raise HTTPException(status_code=404, detail="Application not found")
+
+    if application.status != "pending":
+        raise HTTPException(status_code=400, detail="Application is not pending")
+
+    if db.query(User).filter(User.email == application.email).first():
+        raise HTTPException(status_code=409, detail="User already exists")
+
+    try:
+        new_user = User(
+            name=application.name,
+            email=application.email,
+            password=application.password,
+            role="teacher"
+        )
+
+        db.add(new_user)
+        application.status = "approved"
+        application.password = ""
+        db.commit()
+
+        return {"message": "Teacher approved successfully"}
+
+    except Exception:
+        db.rollback()
+        raise HTTPException(status_code=500, detail="Approval failed")
+
+
+@app.post("/api/admin/teacher-applications/{application_id}/reject")
+def reject_teacher_application(
+    application_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_authenticated_user)
+):
+    if user.role != "admin":
+        raise HTTPException(status_code=403, detail="Admin access required")
+
+    application = db.query(TeacherApplication).filter(
+        TeacherApplication.id == application_id
+    ).first()
+
+    if not application:
+        raise HTTPException(status_code=404, detail="Application not found")
+
+    if application.status != "pending":
+        raise HTTPException(status_code=400, detail="Application is not pending")
+
+    try:
+        application.status = "rejected"
+        application.password = ""
+        db.commit()
+
+        return {"message": "Teacher application rejected"}
+
+    except Exception:
+        db.rollback()
+        raise HTTPException(status_code=500, detail="Rejection failed")
+
+
+
