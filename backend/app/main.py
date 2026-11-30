@@ -2,7 +2,7 @@ import os, hashlib, hmac, secrets
 from datetime import datetime, timedelta, date
 from typing import Optional
 import networkx as nx
-from fastapi import FastAPI, Depends, HTTPException, Header
+from fastapi import FastAPI, Depends, HTTPException, Header, HTTPBearer, HTTPAuthorizationCredentials
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
@@ -590,15 +590,16 @@ from datetime import datetime, timedelta
 import secrets
 
 ACTIVE_SESSIONS = {}
+bearer_scheme = HTTPBearer(auto_error=False)
 
 def get_authenticated_user(
-    authorization: str = Header(None),
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(bearer_scheme),
     db: Session = Depends(get_db)
 ):
-    if not authorization or not authorization.startswith("Bearer "):
+    if credentials is None:
         raise HTTPException(status_code=401, detail="Login required")
 
-    token = authorization.split(" ", 1)[1]
+    token = credentials.credentials
     session = ACTIVE_SESSIONS.get(token)
 
     if not session:
@@ -1225,7 +1226,8 @@ def reject_teacher_application(
     except Exception:
         db.rollback()
         raise HTTPException(status_code=500, detail="Rejection failed")
-        app.mount("/", StaticFiles(directory=FRONTEND_DIR, html=True), name="frontend")
 
+
+app.mount("/", StaticFiles(directory=FRONTEND_DIR, html=True), name="frontend")
 
 
