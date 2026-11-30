@@ -1080,3 +1080,51 @@ def register_student(
         db.rollback()
         raise HTTPException(status_code=500, detail="Registration failed")
 
+
+class TeacherRegistrationInput(BaseModel):
+    name: str = Field(min_length=2, max_length=100)
+    email: str = Field(min_length=5, max_length=120)
+    institution: str = Field(min_length=2, max_length=150)
+    department: str = Field(min_length=2, max_length=100)
+    designation: str = Field(min_length=2, max_length=100)
+    password: str = Field(min_length=8, max_length=128)
+
+
+@app.post("/api/auth/register/teacher")
+def register_teacher(
+    data: TeacherRegistrationInput,
+    db: Session = Depends(get_db)
+):
+    email = data.email.strip().lower()
+
+    if db.query(User).filter(User.email == email).first():
+        raise HTTPException(status_code=409, detail="Email already registered")
+
+    if db.query(TeacherApplication).filter(
+        TeacherApplication.email == email
+    ).first():
+        raise HTTPException(status_code=409, detail="Application already submitted")
+
+    application = TeacherApplication(
+        name=data.name.strip(),
+        email=email,
+        password=hash_password(data.password),
+        institution=data.institution.strip(),
+        department=data.department.strip(),
+        designation=data.designation.strip(),
+        status="pending"
+    )
+
+    try:
+        db.add(application)
+        db.commit()
+
+        return {
+            "message": "Teacher application submitted. Wait for admin approval."
+        }
+
+    except Exception:
+        db.rollback()
+        raise HTTPException(status_code=500, detail="Application submission failed")
+
+
