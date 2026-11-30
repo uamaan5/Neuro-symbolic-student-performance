@@ -59,6 +59,37 @@ def get_db():
         db.close()
 
 
+ACTIVE_SESSIONS = {}
+bearer_scheme = HTTPBearer(auto_error=False)
+
+
+def get_authenticated_user(
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(bearer_scheme),
+    db: Session = Depends(get_db)
+):
+    if credentials is None:
+        raise HTTPException(status_code=401, detail="Login required")
+
+    token = credentials.credentials
+    session = ACTIVE_SESSIONS.get(token)
+
+    if not session:
+        raise HTTPException(status_code=401, detail="Invalid session")
+
+    if session["expires_at"] < datetime.utcnow():
+        ACTIVE_SESSIONS.pop(token, None)
+        raise HTTPException(status_code=401, detail="Session expired")
+
+    user = db.query(User).filter(
+        User.id == session["user_id"]
+    ).first()
+
+    if not user:
+        raise HTTPException(status_code=401, detail="User not found")
+
+    return user
+
+
 @app.get("/")
 def home():
     return FileResponse(os.path.join(FRONTEND_DIR, "index.html"))
@@ -629,36 +660,6 @@ print("Login API created successfully!")
 from fastapi import Header
 from datetime import datetime, timedelta
 import secrets
-
-ACTIVE_SESSIONS = {}
-bearer_scheme = HTTPBearer(auto_error=False)
-
-def get_authenticated_user(
-    credentials: Optional[HTTPAuthorizationCredentials] = Depends(bearer_scheme),
-    db: Session = Depends(get_db)
-):
-    if credentials is None:
-        raise HTTPException(status_code=401, detail="Login required")
-
-    token = credentials.credentials
-    session = ACTIVE_SESSIONS.get(token)
-
-    if not session:
-        raise HTTPException(status_code=401, detail="Invalid session")
-
-    if session["expires_at"] < datetime.utcnow():
-        ACTIVE_SESSIONS.pop(token, None)
-        raise HTTPException(status_code=401, detail="Session expired")
-
-    user = db.query(User).filter(
-        User.id == session["user_id"]
-    ).first()
-
-    if not user:
-        raise HTTPException(status_code=401, detail="User not found")
-
-    return user
-
 
 @app.post("/api/auth/session-login")
 def secure_login(
