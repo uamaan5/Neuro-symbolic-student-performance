@@ -70,8 +70,16 @@ def health():
 
 
 @app.get("/api/students")
-def get_students(db: Session = Depends(get_db)):
-    students = db.query(Student).all()
+def get_students(
+    db: Session = Depends(get_db),
+    user: User = Depends(get_authenticated_user)
+):
+    if user.role in ["admin", "teacher"]:
+        students = db.query(Student).all()
+    elif user.role == "student":
+        students = db.query(Student).filter(Student.email == user.email).all()
+    else:
+        raise HTTPException(status_code=403, detail="Access denied")
 
     return [
         {
@@ -87,13 +95,23 @@ def get_students(db: Session = Depends(get_db)):
 
 
 @app.get("/api/students/{student_id}")
-def get_student(student_id: int, db: Session = Depends(get_db)):
+def get_student(
+    student_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_authenticated_user)
+):
     student = db.query(Student).filter(
         Student.id == student_id
     ).first()
 
     if not student:
         raise HTTPException(status_code=404, detail="Student not found")
+
+    if user.role == "student" and student.email != user.email:
+        raise HTTPException(status_code=403, detail="You can only access your own records")
+
+    if user.role not in ["student", "teacher", "admin"]:
+        raise HTTPException(status_code=403, detail="Access denied")
 
     results = []
 
@@ -448,7 +466,22 @@ def analyze_student(student_id, db):
 print("Database-connected Symbolic AI analyzer created!")
 
 @app.post("/api/ai/analyze/{student_id}")
-def ai_analyze(student_id: int, db: Session = Depends(get_db)):
+def ai_analyze(
+    student_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_authenticated_user)
+):
+    student = db.query(Student).filter(Student.id == student_id).first()
+
+    if not student:
+        raise HTTPException(status_code=404, detail="Student not found")
+
+    if user.role == "student" and student.email != user.email:
+        raise HTTPException(status_code=403, detail="You can only analyze your own performance")
+
+    if user.role not in ["student", "teacher", "admin"]:
+        raise HTTPException(status_code=403, detail="Access denied")
+
     try:
         return analyze_student(student_id, db)
     except ValueError as error:
@@ -463,7 +496,8 @@ def get_ai_rules():
 @app.post("/api/ai/backward-check/{student_id}")
 def check_student_risk(
     student_id: int,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    user: User = Depends(get_authenticated_user)
 ):
     student = db.query(Student).filter(
         Student.id == student_id
@@ -471,6 +505,12 @@ def check_student_risk(
 
     if not student:
         raise HTTPException(status_code=404, detail="Student not found")
+
+    if user.role == "student" and student.email != user.email:
+        raise HTTPException(status_code=403, detail="You can only access your own analysis")
+
+    if user.role not in ["student", "teacher", "admin"]:
+        raise HTTPException(status_code=403, detail="Access denied")
 
     analysis = analyze_student(student_id, db)
 
