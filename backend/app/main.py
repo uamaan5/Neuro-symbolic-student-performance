@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy import func
 from pydantic import BaseModel, Field
 from .database import Base, engine, SessionLocal
-from .models import User, Student, Subject, Assessment, Attendance, Assignment
+from .models import User, Student, Subject, Assessment, Attendance, Assignment, TeacherApplication
 
 Base.metadata.create_all(bind=engine)
 
