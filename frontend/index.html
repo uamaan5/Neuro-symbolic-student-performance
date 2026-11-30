@@ -80,6 +80,7 @@ async function api(path,options={}){
  return data;
 }
 
+
 function showLogin(){
  app.innerHTML=`
  <div class="login-wrap">
@@ -93,11 +94,90 @@ function showLogin(){
    <input name="password" type="password" required placeholder="Enter password">
    <div id="loginError" class="error hidden"></div>
    <button class="primary" type="submit">Sign In</button>
+   <button class="secondary" type="button" id="openRegister">Create New Account</button>
    <p class="sub">Demo password: demo123</p>
   </form>
  </div>`;
+
  document.getElementById("loginForm").onsubmit=login;
+ document.getElementById("openRegister").onclick=showRegister;
 }
+
+function showRegister(){
+ app.innerHTML=`
+ <div class="login-wrap">
+  <form class="login-box" id="registerForm">
+   <h1 style="color:#60a5fa">✦ NeuroSymbolic AI</h1>
+   <h2>Create Account</h2>
+
+   <label>Register As</label>
+   <select name="role" id="registerRole" required>
+    <option value="student">Student</option>
+    <option value="teacher">Teacher</option>
+   </select>
+
+   <label>Full Name</label>
+   <input name="name" required placeholder="Enter full name">
+
+   <label>Email Address</label>
+   <input name="email" type="email" required placeholder="Enter email">
+
+   <div id="studentFields">
+    <label>Roll Number</label>
+    <input name="roll_number" required placeholder="Enter roll number">
+
+    <label>Semester</label>
+    <input name="semester" type="number" min="1" max="12" required placeholder="Enter semester">
+
+    <label>Department</label>
+    <input name="student_department" required placeholder="e.g. CSE">
+   </div>
+
+   <div id="teacherFields" class="hidden">
+    <label>Institution</label>
+    <input name="institution" placeholder="Enter institution">
+
+    <label>Department</label>
+    <input name="teacher_department" placeholder="Enter department">
+
+    <label>Designation</label>
+    <input name="designation" placeholder="e.g. Assistant Professor">
+   </div>
+
+   <label>Password</label>
+   <input name="password" type="password" minlength="8" required placeholder="Minimum 8 characters">
+
+   <div id="registerMessage"></div>
+
+   <button class="primary" type="submit">Create Account</button>
+   <button class="secondary" type="button" id="backToLogin">Back to Sign In</button>
+  </form>
+ </div>`;
+
+ const role=document.getElementById("registerRole");
+
+ function updateRegistrationFields(){
+  const isStudent=role.value==="student";
+
+  document.getElementById("studentFields").classList.toggle("hidden",!isStudent);
+  document.getElementById("teacherFields").classList.toggle("hidden",isStudent);
+
+  document.querySelectorAll("#studentFields input").forEach(input=>{
+   input.required=isStudent;
+  });
+
+  document.querySelectorAll("#teacherFields input").forEach(input=>{
+   input.required=!isStudent;
+  });
+ }
+
+ role.onchange=updateRegistrationFields;
+ updateRegistrationFields();
+
+ document.getElementById("registerForm").onsubmit=registerAccount;
+ document.getElementById("backToLogin").onclick=showLogin;
+}
+
 
 async function login(e){
  e.preventDefault();
