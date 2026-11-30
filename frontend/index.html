@@ -217,7 +217,7 @@ async function logout(){
 async function loadData(){
  const results=await Promise.all([
   api("/api/dashboard/summary"),
-  api("/api/students"),
+  api("/api/secure/students"),
   api("/api/ai/rules"),
   api("/api/ai/knowledge-graph")
  ]);
@@ -236,7 +236,11 @@ async function loadData(){
 }
 
 async function loadAnalysis(id){
- analysis=await api("/api/ai/analyze/"+id,{method:"POST"});
+ const targetId=user.role==="student"?user.student_id:id;
+ if(user.role==="student" && String(targetId)!==String(students[0]?.id)){
+  throw new Error("You can only analyze your own performance");
+ }
+ analysis=await api("/api/ai/analyze/"+targetId,{method:"POST"});
  render();
 }
 
@@ -263,6 +267,31 @@ function subjectOptions(){
 }
 
 function overview(){
+ if(user.role==="student"){
+  const own=students[0];
+  return `
+  <div class="grid">
+   <div class="card"><span class="sub">My Semester</span><div class="metric">${own?escapeHTML(own.semester):"—"}</div></div>
+   <div class="card"><span class="sub">My Department</span><div class="metric">${own?escapeHTML(own.department):"—"}</div></div>
+  </div>
+  <div class="panel">
+   <h3>Welcome, ${escapeHTML(user.name)}</h3>
+   <p class="sub">This is your personal academic dashboard. You can view only your own academic records, AI analysis and study plan.</p>
+   ${own?`<p><b>Roll Number:</b> ${escapeHTML(own.roll_number)}</p><p><b>Email:</b> ${escapeHTML(own.email)}</p>`:"<p class='sub'>No student profile is linked to this account yet.</p>"}
+  </div>
+  <div class="panel">
+   <h3>My Performance Analysis</h3>
+   <p class="sub">Run Symbolic AI analysis on your own marks and attendance.</p>
+   <button class="primary" id="quickAnalyze" ${own?"":"disabled"}>Analyze My Performance</button>
+  </div>
+  <div class="panel">
+   <h3>System Overview</h3>
+   <p class="sub">An explainable academic intelligence system combining Symbolic AI, production rules and a subject-topic knowledge graph.</p>
+   <span class="tag">FastAPI</span><span class="tag">Symbolic AI</span>
+   <span class="tag">Forward Chaining</span><span class="tag">Backward Chaining</span>
+   <span class="tag">Knowledge Graph</span>
+  </div>`;
+ }
  return `
  <div class="grid">
   <div class="card"><span class="sub">Total Students</span><div class="metric">${summary.total_students??0}</div></div>
@@ -441,7 +470,12 @@ function render(){
 
  const quick=document.getElementById("quickAnalyze");
  if(quick)quick.onclick=async()=>{
-  selectedStudent=document.getElementById("quickStudent").value;
+  if(user.role!=="student"){
+   selectedStudent=document.getElementById("quickStudent").value;
+  }else if(students[0]){
+   selectedStudent=String(students[0].id);
+   user.student_id=students[0].id;
+  }
   tab="AI Analysis";
   await runAnalysis();
  };
@@ -481,7 +515,9 @@ if(teacherApps)teacherApps.onclick=loadTeacherApplications;
 
 async function runAnalysis(){
  try{
-  analysis=await api("/api/ai/analyze/"+selectedStudent,{method:"POST"});
+  const targetId=user.role==="student"?user.student_id:selectedStudent;
+  if(!targetId)throw new Error("Your student profile is not linked to this account");
+  analysis=await api("/api/ai/analyze/"+targetId,{method:"POST"});
   errorMessage="";
  }catch(e){errorMessage=e.message;}
  render();
