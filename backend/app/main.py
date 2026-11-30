@@ -2,7 +2,8 @@ import os, hashlib, hmac, secrets
 from datetime import datetime, timedelta, date
 from typing import Optional
 import networkx as nx
-from fastapi import FastAPI, Depends, HTTPException, Header, HTTPBearer, HTTPAuthorizationCredentials
+from fastapi import FastAPI, Depends, HTTPException, Header
+from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
