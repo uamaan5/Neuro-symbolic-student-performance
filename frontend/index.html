@@ -295,6 +295,7 @@ function teacherPage(){
  <button class="primary">Save Assignment</button></form></div>`;
 }
 
+
 function adminPage(){
  return `<div class="grid">
  <div class="card"><span class="sub">Students</span><div class="metric">${summary.total_students??0}</div></div>
@@ -307,8 +308,13 @@ function adminPage(){
  <tbody>${students.map(s=>`<tr><td>${escapeHTML(s.name)}</td><td>${escapeHTML(s.roll_number)}</td><td>${escapeHTML(s.semester)}</td><td>${escapeHTML(s.department)}</td></tr>`).join("")}</tbody></table></div>
  <div class="panel"><h3>Assignment Records</h3>
  <button class="primary" id="loadAssignments">Load Assignments</button>
- <div id="assignmentResults"></div></div>`;
+ <div id="assignmentResults"></div></div>
+ <div class="panel"><h3>Teacher Registration Applications</h3>
+ <p class="sub">Review and approve or reject pending teacher registrations.</p>
+ <button class="primary" id="loadTeacherApplications">Load Teacher Applications</button>
+ <div id="teacherApplicationResults"></div></div>`;
 }
+
 
 function render(){
  if(!user){showLogin();return;}
@@ -387,6 +393,8 @@ function render(){
  const la=document.getElementById("loadAssignments");
  if(la)la.onclick=loadAssignments;
 }
+ const teacherApps=document.getElementById("loadTeacherApplications");
+if(teacherApps)teacherApps.onclick=loadTeacherApplications;
 
 async function runAnalysis(){
  try{
@@ -431,6 +439,62 @@ async function loadAssignments(){
   ${assignments.map(a=>`<tr><td>${escapeHTML(a.title)}</td><td>${a.student_id}</td><td>${a.marks_obtained}/${a.total_marks}</td><td>${escapeHTML(a.status)}</td></tr>`).join("")}
   </tbody></table>`;
  }catch(e){target.innerHTML=`<div class="error">${escapeHTML(e.message)}</div>`;}
+}
+
+async function loadTeacherApplications(){
+ const target=document.getElementById("teacherApplicationResults");
+
+ try{
+  const applications=await api("/api/admin/teacher-applications");
+
+  if(applications.length===0){
+   target.innerHTML="<p class='sub'>No pending teacher applications.</p>";
+   return;
+  }
+
+  target.innerHTML=applications.map(a=>`
+   <div class="rule">
+    <h3>${escapeHTML(a.name)}</h3>
+    <p>Email: ${escapeHTML(a.email)}</p>
+    <p>Institution: ${escapeHTML(a.institution)}</p>
+    <p>Department: ${escapeHTML(a.department)}</p>
+    <p>Designation: ${escapeHTML(a.designation)}</p>
+    <button class="primary" data-approve="${a.id}">Approve</button>
+    <button class="secondary" data-reject="${a.id}">Reject</button>
+   </div>
+  `).join("");
+
+  target.querySelectorAll("[data-approve]").forEach(button=>{
+   button.onclick=()=>reviewTeacherApplication(button.dataset.approve,"approve");
+  });
+
+  target.querySelectorAll("[data-reject]").forEach(button=>{
+   button.onclick=()=>reviewTeacherApplication(button.dataset.reject,"reject");
+  });
+
+ }catch(e){
+  target.innerHTML=`<div class="error">${escapeHTML(e.message)}</div>`;
+ }
+}
+
+
+async function reviewTeacherApplication(id,action){
+ const confirmed=confirm(`Are you sure you want to ${action} this teacher application?`);
+
+ if(!confirmed)return;
+
+ try{
+  const result=await api(
+   `/api/admin/teacher-applications/${id}/${action}`,
+   {method:"POST"}
+  );
+
+  alert(result.message);
+  await loadTeacherApplications();
+
+ }catch(e){
+  alert(e.message);
+ }
 }
 
 async function start(){
