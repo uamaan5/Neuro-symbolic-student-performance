@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy import func
 from pydantic import BaseModel, Field
 from .database import Base, engine, SessionLocal
-from .models import User, Student, Subject, Assessment, Attendance, Assignment, TeacherApplication
+from .models import User, Student, Subject, Assessment, Attendance, Assignment, TeacherApplication, PredictionHistory
 
 Base.metadata.create_all(bind=engine)
 
@@ -1324,7 +1324,43 @@ def predict_student_performance(
     student = validate_analytics_access(student_id, user, db)
     if not db.query(Subject).filter(Subject.id == subject_id).first():
         raise HTTPException(status_code=404, detail="Subject not found")
-    return predict_performance(student, subject_id, db, Assessment, Attendance)
+    result = predict_performance(student, subject_id, db, Assessment, Attendance)
+    if result.get("available"):
+        history_record = PredictionHistory(
+            student_id=student.id,
+            subject_id=subject_id,
+            predicted_percentage=result["predicted_percentage"]
+        )
+        db.add(history_record)
+        db.commit()
+        db.refresh(history_record)
+        result["prediction_id"] = history_record.id
+        result["predicted_at"] = history_record.created_at.isoformat()
+    return result
+
+
+@app.get("/api/ml/prediction-history/{student_id}")
+def get_prediction_history(
+    student_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_authenticated_user)
+):
+    validate_analytics_access(student_id, user, db)
+    records = db.query(PredictionHistory).filter(
+        PredictionHistory.student_id == student_id
+    ).order_by(PredictionHistory.created_at.desc(), PredictionHistory.id.desc()).limit(50).all()
+
+    results = []
+    for record in records:
+        subject = db.query(Subject).filter(Subject.id == record.subject_id).first()
+        results.append({
+            "id": record.id,
+            "subject_id": record.subject_id,
+            "subject": subject.name if subject else f"Subject {record.subject_id}",
+            "predicted_percentage": record.predicted_percentage,
+            "created_at": record.created_at.isoformat()
+        })
+    return results
 
 
 FRONTEND_RELEASE = "statistical-ai-2026-12-07"
