@@ -1273,3 +1273,60 @@ def reject_teacher_application(
 app.mount("/", StaticFiles(directory=FRONTEND_DIR, html=True), name="frontend")
 
 
+
+
+from .statistical_engine import calculate_statistics, train_performance_model, predict_performance
+
+
+def validate_analytics_access(student_id, user, db):
+    student = db.query(Student).filter(Student.id == student_id).first()
+    if not student:
+        raise HTTPException(status_code=404, detail="Student not found")
+    if user.role == "student" and student.email != user.email:
+        raise HTTPException(status_code=403, detail="You can only access your own academic analytics")
+    if user.role not in ["student", "teacher", "admin"]:
+        raise HTTPException(status_code=403, detail="Access denied")
+    return student
+
+
+@app.get("/api/statistics/student/{student_id}")
+def student_statistics(
+    student_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_authenticated_user)
+):
+    student = validate_analytics_access(student_id, user, db)
+    return calculate_statistics(student, db, Assessment, Attendance, Subject)
+
+
+@app.post("/api/ml/train")
+def train_student_performance_model(
+    db: Session = Depends(get_db),
+    user: User = Depends(get_authenticated_user)
+):
+    if user.role not in ["teacher", "admin"]:
+        raise HTTPException(status_code=403, detail="Only teachers and admins can train the model")
+    return train_performance_model(db, Student, Assessment, Attendance)
+
+
+@app.get("/api/ml/model-status")
+def student_model_status(user: User = Depends(get_authenticated_user)):
+    from .statistical_engine import model_metadata
+    return {
+        "trained": model_metadata is not None,
+        "model": model_metadata,
+        "note": "The model is stored in application memory and must be retrained after a server restart."
+    }
+
+
+@app.post("/api/ml/predict/{student_id}/{subject_id}")
+def predict_student_performance(
+    student_id: int,
+    subject_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_authenticated_user)
+):
+    student = validate_analytics_access(student_id, user, db)
+    if not db.query(Subject).filter(Subject.id == subject_id).first():
+        raise HTTPException(status_code=404, detail="Subject not found")
+    return predict_performance(student, subject_id, db, Assessment, Attendance)
