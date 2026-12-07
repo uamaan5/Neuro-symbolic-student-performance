@@ -162,6 +162,13 @@ def train_performance_model(db, Student, Assessment, Attendance):
     model.fit(x_train, y_train)
 
     predictions = model.predict(x_test)
+    validation_comparison = [
+        {
+            "actual": round(float(actual), 2),
+            "predicted": round(float(predicted), 2)
+        }
+        for actual, predicted in zip(y_test, predictions)
+    ]
     baseline_prediction = mean(y_train)
     baseline_mae = mean_absolute_error(y_test, [baseline_prediction] * len(y_test))
     mae = mean_absolute_error(y_test, predictions)
@@ -176,6 +183,7 @@ def train_performance_model(db, Student, Assessment, Attendance):
         "baseline_mae": round(float(baseline_mae), 2),
         "r2": round(float(r2), 3) if r2 is not None else None,
         "beats_baseline": bool(mae < baseline_mae),
+        "validation_comparison": validation_comparison,
         "validation": "Chronological 80/20 holdout using stored demo assessments",
         "training_data": "Generated demo assessment history; not real student data",
         "trained_at": date.today().isoformat()
