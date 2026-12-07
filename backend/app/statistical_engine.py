@@ -206,13 +206,12 @@ def predict_performance(student, subject_id, db, Assessment, Attendance):
         Assessment.student_id == student.id,
         Assessment.subject_id == subject_id
     ).all()
-    other_records = db.query(Assessment).filter(
-        Assessment.student_id == student.id
-    ).all()
-    previous_average = (
-        mean([(item.marks_obtained / item.total_marks) * 100 for item in other_records if item.total_marks])
-        if any(item.total_marks for item in other_records) else 0
-    )
+    previous_values = [
+        (item.marks_obtained / item.total_marks) * 100
+        for item in history
+        if item.total_marks
+    ]
+    previous_average = mean(previous_values) if previous_values else 0
 
     features = [[
         float(attendance_rate),
