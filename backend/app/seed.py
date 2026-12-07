@@ -1,4 +1,5 @@
 from sqlalchemy.orm import Session
+from datetime import date, timedelta
 from .database import SessionLocal, Base, engine
 from .models import User, Student, Subject, Assessment, Attendance, Assignment
 import hashlib, secrets
@@ -74,6 +75,62 @@ if db.query(Student).count() == 0:
                     attended_classes=[30, 34, 38][students.index(student)]
                 )
             )
+
+    db.commit()
+
+if db.query(Student).count() > 0 and db.query(Subject).count() > 0:
+    students = db.query(Student).order_by(Student.id).all()
+    subjects = db.query(Subject).order_by(Subject.id).all()
+    existing_keys = {
+        (item.student_id, item.subject_id, item.exam_name)
+        for item in db.query(Assessment).all()
+    }
+    attendance_keys = {
+        (item.student_id, item.subject_id, item.attendance_date)
+        for item in db.query(Attendance).all()
+    }
+    ability = {
+        student.id: [58, 70, 82, 64, 76][index % 5]
+        for index, student in enumerate(students)
+    }
+    subject_effect = {
+        subject.id: [5, -4, 2, -2, 4][index % 5]
+        for index, subject in enumerate(subjects)
+    }
+
+    for round_number in range(1, 7):
+        exam_date = date.today() - timedelta(days=(7 - round_number) * 14)
+        for student_index, student in enumerate(students):
+            for subject_index, subject in enumerate(subjects):
+                exam_name = f"Demo Practice {round_number}"
+                key = (student.id, subject.id, exam_name)
+                attendance_rate = 68 + ((student_index * 9 + subject_index * 5 + round_number * 3) % 30)
+                if key not in existing_keys:
+                    variation = ((student_index * 3 + subject_index * 2 + round_number) % 7) - 3
+                    marks = max(35, min(98, ability[student.id] + subject_effect[subject.id] + round_number * 1.2 + variation))
+                    db.add(Assessment(
+                        student_id=student.id,
+                        subject_id=subject.id,
+                        exam_name=exam_name,
+                        marks_obtained=round(marks, 1),
+                        total_marks=100,
+                        exam_date=exam_date
+                    ))
+                    existing_keys.add(key)
+
+                attendance_date = exam_date - timedelta(days=2)
+                attendance_key = (student.id, subject.id, attendance_date)
+                if attendance_key not in attendance_keys:
+                    total_classes = 30 + round_number * 2
+                    attended_classes = round(total_classes * attendance_rate / 100)
+                    db.add(Attendance(
+                        student_id=student.id,
+                        subject_id=subject.id,
+                        total_classes=total_classes,
+                        attended_classes=attended_classes,
+                        attendance_date=attendance_date
+                    ))
+                    attendance_keys.add(attendance_key)
 
     db.commit()
 
