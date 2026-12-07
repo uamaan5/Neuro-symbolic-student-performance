@@ -1327,6 +1327,8 @@ def predict_student_performance(
     return predict_performance(student, subject_id, db, Assessment, Attendance)
 
 
+FRONTEND_RELEASE = "statistical-ai-2026-12-07"
+
 app.mount("/", StaticFiles(directory=FRONTEND_DIR, html=True), name="frontend")
 
 
