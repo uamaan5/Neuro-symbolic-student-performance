@@ -1270,11 +1270,6 @@ def reject_teacher_application(
         raise HTTPException(status_code=500, detail="Rejection failed")
 
 
-app.mount("/", StaticFiles(directory=FRONTEND_DIR, html=True), name="frontend")
-
-
-
-
 from .statistical_engine import calculate_statistics, train_performance_model, predict_performance
 
 
@@ -1330,3 +1325,8 @@ def predict_student_performance(
     if not db.query(Subject).filter(Subject.id == subject_id).first():
         raise HTTPException(status_code=404, detail="Subject not found")
     return predict_performance(student, subject_id, db, Assessment, Attendance)
+
+
+app.mount("/", StaticFiles(directory=FRONTEND_DIR, html=True), name="frontend")
+
+
