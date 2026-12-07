@@ -1,10 +1,8 @@
 from collections import defaultdict
-from math import sqrt
 from statistics import mean, median, pstdev
 from datetime import date
 
 from sklearn.ensemble import RandomForestRegressor
-from sklearn.model_selection import train_test_split
 from sklearn.metrics import mean_absolute_error, r2_score
 
 trained_model = None
@@ -37,6 +35,8 @@ def calculate_statistics(student, db, Assessment, Attendance, Subject):
 
     for item in assessments:
         subject = db.query(Subject).filter(Subject.id == item.subject_id).first()
+        if not item.total_marks:
+            continue
         percentage = round(item.marks_obtained / item.total_marks * 100, 2)
         subject_name = subject.name if subject else f"Subject {item.subject_id}"
         subject_groups[item.subject_id].append(percentage)
@@ -89,6 +89,8 @@ def calculate_statistics(student, db, Assessment, Attendance, Subject):
 def _training_rows(db, Student, Assessment, Attendance):
     rows = []
     records = db.query(Assessment).order_by(Assessment.exam_date, Assessment.id).all()
+    attendance_records = db.query(Attendance).all()
+    prior_results = defaultdict(list)
 
     for record in records:
         if not record.total_marks:
@@ -98,22 +100,20 @@ def _training_rows(db, Student, Assessment, Attendance):
         if not student:
             continue
 
-        attendance_records = db.query(Attendance).filter(
-            Attendance.student_id == record.student_id,
-            Attendance.subject_id == record.subject_id
-        ).all()
-        total_classes = sum(item.total_classes for item in attendance_records)
-        attended_classes = sum(item.attended_classes for item in attendance_records)
+        relevant_attendance = [
+            item for item in attendance_records
+            if item.student_id == record.student_id
+            and item.subject_id == record.subject_id
+            and record.exam_date
+            and item.attendance_date
+            and item.attendance_date <= record.exam_date
+        ]
+        total_classes = sum(item.total_classes for item in relevant_attendance)
+        attended_classes = sum(item.attended_classes for item in relevant_attendance)
         attendance_rate = attended_classes / total_classes * 100 if total_classes else 0
 
-        other_records = db.query(Assessment).filter(
-            Assessment.student_id == record.student_id,
-            Assessment.id != record.id
-        ).all()
-        previous_average = (
-            mean([(item.marks_obtained / item.total_marks) * 100 for item in other_records if item.total_marks])
-            if any(item.total_marks for item in other_records) else 0
-        )
+        previous_values = prior_results[record.student_id]
+        previous_average = mean(previous_values) if previous_values else 0
 
         features = [
             float(attendance_rate),
@@ -123,6 +123,7 @@ def _training_rows(db, Student, Assessment, Attendance):
         ]
         target = (record.marks_obtained / record.total_marks) * 100
         rows.append((features, target))
+        prior_results[record.student_id].append(target)
 
     return rows
 
@@ -139,11 +140,12 @@ def train_performance_model(db, Student, Assessment, Attendance):
             "message": "At least 10 assessment records are required. Add more real student assessment data."
         }
 
-    x_values = [row[0] for row in rows]
-    y_values = [row[1] for row in rows]
-    x_train, x_test, y_train, y_test = train_test_split(
-        x_values, y_values, test_size=0.2, random_state=42
-    )
+    split_index = max(1, int(len(rows) * 0.8))
+    split_index = min(split_index, len(rows) - 1)
+    x_train = [row[0] for row in rows[:split_index]]
+    y_train = [row[1] for row in rows[:split_index]]
+    x_test = [row[0] for row in rows[split_index:]]
+    y_test = [row[1] for row in rows[split_index:]]
 
     model = RandomForestRegressor(
         n_estimators=150,
