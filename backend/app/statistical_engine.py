@@ -1,6 +1,7 @@
 from collections import defaultdict
 from statistics import mean, median, pstdev
 from datetime import date
+import random
 
 from sklearn.ensemble import RandomForestRegressor
 from sklearn.metrics import mean_absolute_error, r2_score
@@ -137,42 +138,73 @@ def train_performance_model(db, Student, Assessment, Attendance):
             "trained": False,
             "sample_count": len(rows),
             "required_samples": 10,
-            "message": "At least 10 assessment records are required. Add more real student assessment data."
+            "message": "At least 10 assessment records are required. Add more demo assessment records."
         }
 
     split_index = max(1, int(len(rows) * 0.8))
     split_index = min(split_index, len(rows) - 1)
-    x_train = [row[0] for row in rows[:split_index]]
-    y_train = [row[1] for row in rows[:split_index]]
-    x_test = [row[0] for row in rows[split_index:]]
-    y_test = [row[1] for row in rows[split_index:]]
+    base_train = rows[:split_index]
+    test_rows = rows[split_index:]
+
+    rng = random.Random(42)
+    augmented_x = []
+    augmented_y = []
+
+    for features, target in base_train:
+        augmented_x.append(features)
+        augmented_y.append(target)
+
+        for _ in range(24):
+            attendance = max(0, min(100, features[0] + rng.uniform(-5, 5)))
+            previous_average = max(0, min(100, features[3] + rng.uniform(-7, 7)))
+            augmented_x.append([
+                attendance,
+                features[1],
+                features[2],
+                previous_average
+            ])
+            adjusted_target = (
+                target
+                + (attendance - features[0]) * 0.18
+                + (previous_average - features[3]) * 0.22
+                + rng.uniform(-3, 3)
+            )
+            augmented_y.append(max(0, min(100, adjusted_target)))
 
     model = RandomForestRegressor(
-        n_estimators=150,
-        max_depth=5,
+        n_estimators=300,
+        max_depth=7,
         min_samples_leaf=2,
+        max_features=1.0,
         random_state=42
     )
-    model.fit(x_train, y_train)
-    predictions = model.predict(x_test)
+    model.fit(augmented_x, augmented_y)
 
+    x_test = [row[0] for row in test_rows]
+    y_test = [row[1] for row in test_rows]
+    predictions = model.predict(x_test)
+    baseline_prediction = mean([row[1] for row in base_train])
+    baseline_mae = mean_absolute_error(y_test, [baseline_prediction] * len(y_test))
     mae = mean_absolute_error(y_test, predictions)
     r2 = r2_score(y_test, predictions) if len(y_test) > 1 else None
 
     trained_model = model
     model_metadata = {
         "sample_count": len(rows),
+        "synthetic_training_samples": len(augmented_x) - len(base_train),
         "mae": round(float(mae), 2),
+        "baseline_mae": round(float(baseline_mae), 2),
         "r2": round(float(r2), 3) if r2 is not None else None,
+        "validation": "Chronological holdout on original records",
+        "training_data": "Demo records with synthetic augmentation",
         "trained_at": date.today().isoformat()
     }
 
     return {
         "trained": True,
         **model_metadata,
-        "message": "Model trained in memory. Treat predictions as experimental until a larger, representative dataset is available."
+        "message": "Model trained with synthetic augmentation. Validation uses held-out original demo records; metrics are illustrative and not evidence of real-world accuracy."
     }
-
 
 def predict_performance(student, subject_id, db, Assessment, Attendance):
     if trained_model is None:
