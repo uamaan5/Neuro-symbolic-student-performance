@@ -66,7 +66,7 @@ const API="";
 let user=null,token="",tab="Overview";
 let summary={},students=[],rules=[],graph=null;
 let analysis=null,studyPlan=null,assignments=[];
-let statisticalData=null,modelStatus=null,mlPrediction=null;
+let statisticalData=null,modelStatus=null,mlPrediction=null,predictionHistory=[];
 let selectedStudent="1",errorMessage="";
 
 const app=document.getElementById("app");
@@ -379,6 +379,21 @@ function statisticalPage(){
  if(canTrain)out+='<button class="primary" id="trainModel">Train / Retrain Model</button>';else out+='<p class="sub">Only teachers and admins can train the model.</p>';
  out+='<label>Subject ID</label><select id="predictionSubject">'+[1,2,3,4,5].map(id=>'<option value="'+id+'">'+id+'</option>').join('')+'</select><button class="secondary" id="predictMarks">Predict Performance</button>';
  if(mlPrediction)out+='<div class="recommend"><b>'+(mlPrediction.available?'Predicted marks: '+mlPrediction.predicted_percentage+'%':'Prediction unavailable')+'</b><p>'+escapeHTML(mlPrediction.warning||mlPrediction.message||'')+'</p></div>';
+ if(modelStatus&&modelStatus.model&&modelStatus.model.validation_comparison){
+  const comparisons=modelStatus.model.validation_comparison;
+  out+='<div class="panel"><h3>Actual vs Predicted Marks</h3><p class="sub">Chronological holdout results. Each pair compares an assessment result with the model estimate.</p>';
+  out+=comparisons.map((item,index)=>'<div style="display:grid;grid-template-columns:34px 1fr 1fr;gap:10px;align-items:center;margin:12px 0"><span class="sub">#'+(index+1)+'</span><div><div class="sub">Actual '+item.actual+'%</div><div style="height:9px;background:#263750;border-radius:8px;overflow:hidden"><div style="height:9px;width:'+Math.max(0,Math.min(100,item.actual))+'%;background:#60a5fa;border-radius:8px"></div></div></div><div><div class="sub">Predicted '+item.predicted+'%</div><div style="height:9px;background:#263750;border-radius:8px;overflow:hidden"><div style="height:9px;width:'+Math.max(0,Math.min(100,item.predicted))+'%;background:#34d399;border-radius:8px"></div></div></div></div>').join('');
+  out+='<p class="sub">Blue: actual marks · Green: predicted marks</p></div>';
+ }
+ out+='<div class="panel"><h3>Student Prediction History</h3><p class="sub">Latest saved predictions for the selected student.</p>';
+ if(predictionHistory.length){
+  out+='<table><thead><tr><th>Date</th><th>Subject</th><th>Predicted Marks</th></tr></thead><tbody>';
+  out+=predictionHistory.map(item=>'<tr><td>'+escapeHTML(new Date(item.created_at).toLocaleString())+'</td><td>'+escapeHTML(item.subject)+'</td><td>'+item.predicted_percentage+'%</td></tr>').join('');
+  out+='</tbody></table>';
+ }else{
+  out+='<p class="sub">No saved predictions yet. Click Predict Performance to create the first history entry.</p>';
+ }
+ out+='</div>';
  out+='<p class="sub">Model is stored in server memory and must be retrained after restart. Predictions are experimental.</p></div>';
  return out;
 }
@@ -555,8 +570,8 @@ async function loadStatisticalAI(){
  try{
   const id=user.role==="student"?user.student_id:selectedStudent;
   if(!id)throw new Error("Student record not found");
-  const results=await Promise.all([api("/api/statistics/student/"+id),api("/api/ml/model-status")]);
-  statisticalData=results[0];modelStatus=results[1];mlPrediction=null;errorMessage="";
+  const results=await Promise.all([api("/api/statistics/student/"+id),api("/api/ml/model-status"),api("/api/ml/prediction-history/"+id)]);
+  statisticalData=results[0];modelStatus=results[1];predictionHistory=results[2];mlPrediction=null;errorMessage="";
  }catch(e){errorMessage=e.message;}
  render();
 }
@@ -565,8 +580,13 @@ async function trainMLModel(){
  catch(e){errorMessage=e.message;render();}
 }
 async function predictMLMarks(){
- try{const id=user.role==="student"?user.student_id:selectedStudent;const subject=document.getElementById("predictionSubject").value;mlPrediction=await api("/api/ml/predict/"+id+"/"+subject,{method:"POST"});errorMessage="";}
- catch(e){errorMessage=e.message;}
+ try{
+  const id=user.role==="student"?user.student_id:selectedStudent;
+  const subject=document.getElementById("predictionSubject").value;
+  mlPrediction=await api("/api/ml/predict/"+id+"/"+subject,{method:"POST"});
+  predictionHistory=await api("/api/ml/prediction-history/"+id);
+  errorMessage="";
+ }catch(e){errorMessage=e.message;}
  render();
 }
 
